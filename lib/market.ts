@@ -19,7 +19,6 @@ export type Target = TargetInput & {
 };
 export type Price = { usd: number; change: number | null; at: number };
 export type Market = {
-  mode: "demo" | "live";
   prices: Partial<Record<Token, Price>>;
   rates: Partial<Record<Currency, number>>;
   ratesAt: number;

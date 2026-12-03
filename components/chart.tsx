@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { money, type Currency } from "../lib/market";
 
-export function Chart({ points, currency, compact = false }: {
-  points: [number, number][]; currency: Currency; compact?: boolean;
+export function Chart({ points, currency, compact = false, emptyText = "Price history unavailable" }: {
+  points: [number, number][]; currency: Currency; compact?: boolean; emptyText?: string;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [selected, setSelected] = useState<number | null>(null);
@@ -71,7 +71,7 @@ export function Chart({ points, currency, compact = false }: {
       ctx.strokeStyle = compact ? "#7a8249" : "#59652f";
       ctx.lineWidth = compact ? 1.65 : 2.2; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.stroke();
       if (!compact) {
-        const index = selected ?? points.length - 1;
+        const index = Math.min(selected ?? points.length - 1, points.length - 1);
         const x = xs(index);
         const y = ys(points[index][1]);
         if (selected !== null) {
@@ -96,6 +96,6 @@ export function Chart({ points, currency, compact = false }: {
         setSelected(Math.max(0, Math.min(index, points.length - 1)));
       }} onPointerLeave={() => setSelected(null)} />
       {!compact && selected !== null && points[selected] && <span className="chart-tooltip">{money(points[selected][1], currency)}</span>}
-    </> : !compact && <span className="chart-empty">Price history unavailable</span>}
+    </> : !compact && <span className="chart-empty" role="status">{emptyText}</span>}
   </div>;
 }

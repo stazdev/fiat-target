@@ -22,7 +22,7 @@ test("duplicate samples cannot confirm a crossing and a stale feed resets the st
 });
 
 test("a currency-only move can cross a threshold", () => {
-  const market: Market = { mode: "live", prices: { SOL: { usd: 100, at: 1000, change: 0 } }, rates: { EUR: 0.9 }, ratesAt: 1000 };
+  const market: Market = { prices: { SOL: { usd: 100, at: 1000, change: 0 } }, rates: { EUR: 0.9 }, ratesAt: 1000 };
   const target = { direction: "sell", threshold: 95 } as const;
   const observed = nextObservation(initial, target, freshPrice(market, "SOL", "EUR", 1000));
   market.rates.EUR = 0.96;

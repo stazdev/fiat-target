@@ -38,7 +38,7 @@ export async function quoteSwap(target: TargetRow): Promise<Quote> {
   const tx = VersionedTransaction.deserialize(Buffer.from(order.transaction, "base64"));
   await db().query("INSERT INTO swap_orders (request_id, target_id, message_hash, expected_out, expires_at) VALUES ($1, $2, $3, $4, now() + interval '45 seconds')",
     [order.requestId, target.id, digest(tx.message.serialize()), order.outAmount]);
-  const rate = market?.mode === "live" ? market.rates[target.currency] : undefined;
+  const rate = market?.rates[target.currency];
   const usdc = Number(sell ? order.outAmount : order.inAmount) / 1e6;
   const units = Number(sell ? order.inAmount : order.outAmount) / 10 ** token.decimals;
   return { transaction: order.transaction, requestId: order.requestId, inAmount: order.inAmount, outAmount: order.outAmount,

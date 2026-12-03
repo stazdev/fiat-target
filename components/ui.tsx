@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, CircleDot, Orbit, X } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, CircleAlert, CircleDot, Info, Orbit, X } from "lucide-react";
 import gsap from "gsap";
 import { type Currency, type Market, type Target, type Token, money, movement, tokens } from "../lib/market";
 import { Chart } from "./chart";
@@ -33,13 +33,27 @@ export function Modal({ title, close, children }: { title: string; close: () => 
   </dialog>;
 }
 
+export function Feedback({ title, message, tone = "error", children }: {
+  title: string; message?: string; tone?: "error" | "info"; children?: ReactNode;
+}) {
+  const Icon = tone === "error" ? CircleAlert : Info;
+  return <div className={`feedback feedback-${tone}`} role={tone === "error" ? "alert" : "status"}>
+    <Icon size={18} aria-hidden="true" />
+    <div>
+      <strong>{title}</strong>
+      {message && <p>{message}</p>}
+      {children && <div className="feedback-actions">{children}</div>}
+    </div>
+  </div>;
+}
+
 export function FiatValue({ value, currency }: { value?: number; currency: Currency }) {
   return <>{money(value, currency)}</>;
 }
 
 export function TargetCard({ target, market, points, open }: { target: Target; market: Market; points: [number, number][]; open: () => void }) {
   const [history, setHistory] = useState<[number, number][]>([]);
-  const needsHistory = market.mode === "live" && points.length === 0;
+  const needsHistory = points.length === 0;
   useEffect(() => {
     if (!needsHistory) return;
     const controller = new AbortController();

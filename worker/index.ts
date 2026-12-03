@@ -7,7 +7,7 @@ import { freshPrice, money, nextObservation, TOKEN_LIST, tokens, type Market, ty
 const key = process.env.COINGECKO_API_KEY;
 if (!key) throw new Error("Set COINGECKO_API_KEY before starting the worker.");
 const pool = db();
-const market: Market = { mode: "live", prices: {}, rates: {}, ratesAt: 0 };
+const market: Market = { prices: {}, rates: {}, ratesAt: 0 };
 const channel = JSON.stringify({ channel: "CGSimplePrice" });
 const stream = new URL("wss://stream.coingecko.com/v1");
 stream.searchParams.set("x_cg_pro_api_key", key);
