@@ -4,14 +4,14 @@ Set buy and sell alerts for Solana tokens in the currency you think in. Review a
 
 ## Run locally
 
-Use Node.js 22 or later.
+Use Node.js 22 or later. Copy `.env.example` to `.env.local` if it does not already exist, then add your CoinGecko Pro key as `COINGECKO_API_KEY`.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). The demo works without credentials. Create a target, select **Test an alert**, open **Review swap**, and select **Simulate swap**. The receipt appears in **Activity**. Demo targets are saved in that browser.
+Open [localhost:3000](http://localhost:3000) to see real CoinGecko prices and history. Postgres is needed for wallet sign-in and saved targets. The worker is needed for background target checks.
 
 ```sh
 npm test
@@ -19,13 +19,40 @@ npm run typecheck
 npm run build
 ```
 
-## Configure live mode
+## Configure targets, alerts, and swaps
 
-1. Copy the blank `.env.example` to `.env.local` and fill in values there. Set `NEXT_PUBLIC_APP_URL` to the exact app origin used in your browser, or omit it for local tests. Keep the environment file out of Git.
-2. Set `DATABASE_URL` to a Postgres connection string and run `npm run db:migrate`. Use the database provider's TLS settings.
-3. Set `COINGECKO_API_KEY` to a CoinGecko Pro API key. Start the web app and run `npm run worker` in a separate process. For hosting, use a Next.js-compatible web host and an always-on Node.js process for the worker. Provide the same database and CoinGecko settings to both.
-4. For Telegram delivery, provide `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, and `TELEGRAM_WEBHOOK_SECRET`. Call Telegram's [setWebhook](https://core.telegram.org/bots/api#setwebhook) method with the public HTTPS URL ending in `/api/telegram/webhook` and the same `secret_token`. Open **Connect Telegram** in the live workspace and press **Start** in the bot chat.
-5. Set `JUPITER_API_KEY` for production rate limits. Connect a supported Solana Wallet Standard wallet, create a target, and wait for a hit to review a quote. Use a small amount when verifying mainnet execution.
+Keep credentials in the ignored `.env.local` file or in the hosting provider's environment settings. Restart the app and worker after changing their settings.
+
+1. For `DATABASE_URL`, open your Supabase project and choose **Connect → Session pooler** for an IPv4-compatible Postgres URI. Replace the password placeholder with your database password and use the provider's TLS settings. Run `npm run db:migrate`. [Supabase connection guide](https://supabase.com/docs/guides/database/connecting-to-postgres)
+2. Run `npm run worker` in a separate terminal. For deployment, use a Next.js-compatible host and an always-on Node.js worker. Provide the same Postgres and CoinGecko settings to both.
+3. For Telegram, send `/newbot` to [BotFather](https://t.me/BotFather). Save the token as `TELEGRAM_BOT_TOKEN` and the bot username as `TELEGRAM_BOT_USERNAME`. Run `openssl rand -hex 32` to make your own `TELEGRAM_WEBHOOK_SECRET`. Set `NEXT_PUBLIC_APP_URL` to your app's public HTTPS origin and register the webhook as described below. [Telegram bot setup](https://core.telegram.org/bots/tutorial)
+4. For `JUPITER_API_KEY`, create a team and generate a key in the Jupiter Developer Portal. Jupiter also permits keyless requests at a lower rate for testing. Connect your Solana wallet and review a quote after a target hits. [Jupiter setup](https://developers.jup.ag/docs/portal/setup)
+
+### Register the Telegram webhook
+
+With the app running at its public HTTPS URL, use the following command to call Telegram's [setWebhook](https://core.telegram.org/bots/api#setwebhook) endpoint with the values from `.env.local`.
+
+```sh
+node --env-file=.env.local --input-type=module <<'JS'
+const { NEXT_PUBLIC_APP_URL, TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET } = process.env;
+if (!NEXT_PUBLIC_APP_URL || !TELEGRAM_BOT_TOKEN || !TELEGRAM_WEBHOOK_SECRET) {
+  throw new Error("Set the app URL, bot token, and webhook secret in .env.local.");
+}
+const url = new URL("/api/telegram/webhook", NEXT_PUBLIC_APP_URL);
+if (url.protocol !== "https:") throw new Error("Telegram requires a public HTTPS app URL.");
+const response = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook`, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ url: url.href, secret_token: TELEGRAM_WEBHOOK_SECRET }),
+});
+if (!response.ok || !(await response.json()).ok) {
+  throw new Error(`Telegram registration failed (HTTP ${response.status}).`);
+}
+console.log("Telegram webhook registered.");
+JS
+```
+
+Open **Connect Telegram** in the app and press **Start** in the bot chat.
 
 ## How CoinGecko API is used
 
