@@ -1,10 +1,25 @@
 import pg from "pg";
 import type { Target } from "./market";
+import { supabaseRootCa } from "./supabase-ca";
 
 let pool: pg.Pool | undefined;
 export function db() {
-  if (!process.env.DATABASE_URL) throw new Error("Database is not configured.");
-  return pool ??= new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 5, connectionTimeoutMillis: 5000 });
+  if (pool) return pool;
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) throw new Error("Database is not configured.");
+
+  const url = new URL(connectionString);
+  const hostedSupabase = url.hostname.endsWith(".pooler.supabase.com") || url.hostname.endsWith(".supabase.co");
+  const hasTlsSettings = ["sslmode", "sslrootcert", "sslcert", "sslkey"].some(key => url.searchParams.has(key));
+  pool = new pg.Pool({
+    connectionString,
+    max: 5,
+    connectionTimeoutMillis: 8000,
+    keepAlive: true,
+    ...(hostedSupabase && !hasTlsSettings ? { ssl: { ca: supabaseRootCa, rejectUnauthorized: true } } : {}),
+  });
+  pool.on("error", () => console.warn("An idle Postgres connection was lost. The pool will reconnect on the next request."));
+  return pool;
 }
 
 export type TargetRow = {
