@@ -43,6 +43,8 @@ CREATE TABLE IF NOT EXISTS targets (
   received text
 );
 
+ALTER TABLE targets ADD COLUMN IF NOT EXISTS demo boolean NOT NULL DEFAULT false;
+
 CREATE INDEX IF NOT EXISTS targets_owner ON targets (wallet_address, created_at DESC);
 CREATE INDEX IF NOT EXISTS targets_armed ON targets (token) WHERE status = 'armed';
 

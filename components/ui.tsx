@@ -73,7 +73,7 @@ export function TargetCard({ target, market, points, open }: { target: Target; m
   return <article className="target-card">
     <button className="target-top" onClick={open} aria-label={`View ${target.token} ${target.direction} target`}>
       <TokenMark token={target.token} />
-      <span className="target-name"><strong>{target.token}</strong><small>{tokens[target.token].name}</small></span>
+      <span className="target-name"><strong>{target.token}{target.demo && <span className="demo-tag">Demo</span>}</strong><small>{tokens[target.token].name}</small></span>
       <span className={`status ${target.status}`}>{icon}{({ armed: "Watching", hit: "Hit", done: "Swapped", cancelled: "Paused" })[target.status]}</span>
       <ChevronRight size={17} className="target-chevron" />
     </button>

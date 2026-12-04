@@ -54,6 +54,10 @@ JS
 
 Open **Connect Telegram** in the app and press **Start** in the bot chat.
 
+## Try it with demo mode
+
+Connect a wallet and Telegram, choose **New target**, and turn on **Demo mode**. The server sets the target 0.2% past the live price, on the side that already meets it, so it hits on the next two fresh price updates. The Telegram alert, labeled as a demo, usually arrives within a minute. Demo targets still open a real Jupiter swap, so the form suggests a small amount, such as 0.01 SOL.
+
 ## How CoinGecko API is used
 
 The worker subscribes to [CGSimplePrice](https://docs.coingecko.com/websocket/cgsimpleprice) for SOL, JUP, and BONK. It batches USD prices through [Simple Price](https://docs.coingecko.com/reference/simple-price) when the stream is unavailable and derives USD-to-fiat reference rates from [Exchange Rates](https://docs.coingecko.com/reference/exchange-rates). The same USD price and exchange-rate calculation powers alerts and the dashboard. Targets require two fresh observations on the qualifying side. A stale price or rate resets the confirmation streak.

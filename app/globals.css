@@ -193,7 +193,13 @@ footer { padding: 19px 0 22px; display: flex; justify-content: space-between; co
 .direction-picker button { display: flex; align-items: center; justify-content: center; gap: 6px; background: transparent; border-radius: 9px; min-height: 38px; font-size: .88rem; }
 .direction-picker button[aria-pressed=true] { background: #e3edcc; font-weight: 650; }
 .form small.field-error { color: #8d392a; font-weight: 500; }
+.form label.demo-toggle { display: flex; align-items: flex-start; gap: 10px; background: #f0f1e9; border-radius: 12px; padding: 10px 12px; cursor: pointer; }
+.demo-toggle input { width: 18px; height: 18px; margin-top: 2px; accent-color: #5d7a2e; flex: none; }
+.demo-toggle span { display: grid; gap: 2px; }
+.demo-toggle small { font-weight: 450; }
+.field-suffix input:disabled { color: var(--muted); }
 .form small.reality-check { color: inherit; background: #f6f7f0; border-radius: 10px; padding: 8px 10px; }
+.demo-tag { margin-left: 6px; padding: 2px 6px; border-radius: 6px; background: #f4e9c8; color: #6b5420; font-size: .68rem; font-weight: 650; vertical-align: middle; }
 .feedback { display: flex; align-items: flex-start; gap: 9px; padding: 11px 12px; border-radius: 13px; border: 1px solid #e9d0c6; background: #faf0eb; color: #703a2d; font-size: .9rem; line-height: 1.4; overflow-wrap: anywhere; }
 .feedback > svg { flex: 0 0 auto; margin-top: 2px; }
 .feedback-info { background: #edf1e3; border-color: #dce4cf; color: #424b36; }

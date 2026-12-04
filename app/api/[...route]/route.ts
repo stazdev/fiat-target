@@ -5,7 +5,7 @@ import nacl from "tweetnacl";
 import { z } from "zod";
 import { getHistory } from "../../../lib/coingecko";
 import { db, targetFromRow, type TargetRow } from "../../../lib/db";
-import { amountUnits, CURRENCY_LIST, freshPrice, TOKEN_LIST, tokens } from "../../../lib/market";
+import { amountUnits, CURRENCY_LIST, demoThreshold, freshPrice, TOKEN_LIST, tokens } from "../../../lib/market";
 import { configuredOrigin, trustedRequestOrigin } from "../../../lib/origin";
 import { digest, endSession, HttpError, loadMarket, randomToken, requireWallet, sameSecret, sessionWallet, startSession, walletQuery } from "../../../lib/server";
 import { executeSwap, quoteSwap } from "../../../lib/swap";
@@ -15,7 +15,7 @@ export const maxDuration = 90;
 const tokenSchema = z.enum(TOKEN_LIST);
 const currencySchema = z.enum(CURRENCY_LIST);
 const inputSchema = z.object({ token: tokenSchema, currency: currencySchema, direction: z.enum(["sell", "buy"]),
-  threshold: z.number().positive().max(1e12), amount: z.string().max(20) });
+  threshold: z.number().positive().max(1e12), amount: z.string().max(20), demo: z.boolean().optional() });
 const json = (data: unknown) => Response.json(data, { headers: { "Cache-Control": "no-store" } });
 
 function address(value: unknown) {
@@ -149,9 +149,11 @@ export async function POST(request: Request, context: Context) {
       const market = await loadMarket();
       const sample = freshPrice(market, input.token, input.currency);
       if (!sample) throw new HttpError(409, "Prices are delayed. Try again once the feed is fresh.");
-      const result = await db().query<TargetRow>(`INSERT INTO targets (id, wallet_address, token, currency, direction, threshold, amount, base_usd, base_rate)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
-        [randomUUID(), wallet, input.token, input.currency, input.direction, input.threshold, input.amount, sample.usd, sample.rate]);
+      const demo = input.demo === true;
+      const threshold = demo ? demoThreshold(input.direction, sample.fiat) : input.threshold;
+      const result = await db().query<TargetRow>(`INSERT INTO targets (id, wallet_address, token, currency, direction, threshold, amount, base_usd, base_rate, demo)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+        [randomUUID(), wallet, input.token, input.currency, input.direction, threshold, input.amount, sample.usd, sample.rate, demo]);
       return json(targetFromRow(result.rows[0]));
     }
     if (route === "targets" && action && operation) {

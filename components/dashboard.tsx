@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Activity, ArrowDownLeft, ArrowUpRight, Bell, Check, CircleHelp, Crosshair, LayoutGrid, Plus, Radio, Send, Settings, Wallet, Waves } from "lucide-react";
 import gsap from "gsap";
 import { getWallets } from "@wallet-standard/app";
-import { amountUnits, CURRENCY_LIST, currencies, freshPrice, money, realityCheck, TOKEN_LIST, tokens,
-  type Currency, type Market, type Quote, type Target, type TargetInput, type Token } from "../lib/market";
+import { amountUnits, CURRENCY_LIST, currencies, DEMO_AMOUNTS, demoThreshold, freshPrice, money, realityCheck, TOKEN_LIST, tokens,
+  type Currency, type Market, type NewTarget, type Quote, type Target, type TargetInput, type Token } from "../lib/market";
 import { Chart } from "./chart";
 import { Dropdown } from "./dropdown";
 import { Feedback, Modal, Movement, TargetCard, TokenMark } from "./ui";
@@ -242,7 +242,7 @@ export function Dashboard({ executeId }: { executeId?: string }) {
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
-  async function create(input: TargetInput) {
+  async function create(input: NewTarget) {
     await run(async () => {
       const target = await api<Target>("targets", input);
       setTargets(previous => [target, ...previous]);
@@ -458,7 +458,7 @@ export function Dashboard({ executeId }: { executeId?: string }) {
       </div>}
       {dialog === "detail" && (active ? <div className="modal-stack">
         <div className="detail-heading"><TokenMark token={active.token} /><div><strong>{active.direction === "sell" ? "Sell above" : "Buy below"} {money(active.threshold, active.currency)}</strong>
-          <small>{active.amount} {active.direction === "sell" ? active.token : "USDC"} · {active.currency}</small></div></div>
+          <small>{active.amount} {active.direction === "sell" ? active.token : "USDC"} · {active.currency}{active.demo ? " · Demo target" : ""}</small></div></div>
         {active.hitPrice !== undefined && <div className="hit-message"><Check size={18} />Target hit at {money(active.hitPrice, active.currency)}</div>}
         <Movement target={active} market={activeMarket} />
         {(active.status === "hit" || active.status === "done") && <button className="button primary" onClick={() => void review(active)}>{active.status === "done" ? "View receipt" : "Review swap"}</button>}
@@ -471,6 +471,7 @@ export function Dashboard({ executeId }: { executeId?: string }) {
         execute={() => void swap(active)} refresh={() => void review(active)} />}
       {dialog === "help" && <div className="modal-stack help-copy">
         <p><strong>Set a target.</strong> Choose a token, a price per token in your currency, and how much to swap.</p>
+        <p><strong>Try it quickly.</strong> Turn on demo mode when creating a target to set it 0.2% past the live price. It hits within about a minute.</p>
         <p><strong>Get an alert.</strong> When the market crosses your target, Fiat Targets can notify you on Telegram.</p>
         <p><strong>Review and sign.</strong> Review a fresh Jupiter quote. Swaps settle in tokens and USDC, with a local-currency estimate for reference.</p>
       </div>}
@@ -478,23 +479,29 @@ export function Dashboard({ executeId }: { executeId?: string }) {
   </div>;
 }
 
-function CreateTarget({ currency, token, market, busy, create }: { currency: Currency; token: Token; market: Market; busy: boolean; create: (input: TargetInput) => Promise<void> }) {
+function CreateTarget({ currency, token, market, busy, create }: { currency: Currency; token: Token; market: Market; busy: boolean; create: (input: NewTarget) => Promise<void> }) {
   const [unit, setUnit] = useState(currency);
   const [asset, setAsset] = useState(token);
   const [direction, setDirection] = useState<TargetInput["direction"]>("sell");
   const [threshold, setThreshold] = useState("");
   const [amount, setAmount] = useState("");
+  const [demo, setDemo] = useState(false);
   const [historical, setHistorical] = useState<[number, number][]>([]);
   const [historyFailed, setHistoryFailed] = useState(false);
   const price = market.prices[asset]?.usd;
   const rate = market.rates[unit];
   const live = price && rate ? price * rate : undefined;
-  const numericThreshold = Number(threshold);
+  const numericThreshold = demo ? live ? demoThreshold(direction, live) : NaN : Number(threshold);
   const decimals = direction === "sell" ? tokens[asset].decimals : 6;
   const validPrice = Number.isFinite(numericThreshold) && numericThreshold > 0 && numericThreshold <= 1e12;
   const validAmount = Boolean(amountUnits(amount, decimals));
   const valid = validPrice && validAmount;
-  const check = validPrice && historical.length ? realityCheck(historical, direction, numericThreshold) : undefined;
+  const check = !demo && validPrice && historical.length ? realityCheck(historical, direction, numericThreshold) : undefined;
+
+  function toggleDemo(on: boolean) {
+    setDemo(on);
+    if (on && !amount) setAmount(direction === "sell" ? DEMO_AMOUNTS[asset] : "1");
+  }
 
   useEffect(() => {
     let current = true;
@@ -507,7 +514,7 @@ function CreateTarget({ currency, token, market, busy, create }: { currency: Cur
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (valid && !busy) void create({ token: asset, currency: unit, direction, threshold: numericThreshold, amount });
+    if (valid && !busy) void create({ token: asset, currency: unit, direction, threshold: numericThreshold, amount, ...(demo ? { demo: true } : {}) });
   }
   return <form className="modal-stack form" onSubmit={submit}>
     <div className="form-row">
@@ -522,13 +529,16 @@ function CreateTarget({ currency, token, market, busy, create }: { currency: Cur
       <button type="button" aria-pressed={direction === "sell"} onClick={() => setDirection("sell")}><ArrowUpRight size={16} /> Sell above</button>
       <button type="button" aria-pressed={direction === "buy"} onClick={() => setDirection("buy")}><ArrowDownLeft size={16} /> Buy below</button>
     </div>
-    <label>Target price per {asset}<span className="field-suffix"><input required inputMode="decimal" type="number" min="0" step="any" placeholder="0.00"
-      value={threshold}
-      aria-invalid={Boolean(threshold && !validPrice)} aria-describedby={threshold && !validPrice ? "target-price-error" : undefined}
+    <label className="demo-toggle"><input type="checkbox" checked={demo} disabled={busy} onChange={event => toggleDemo(event.target.checked)} />
+      <span><strong>Demo mode</strong><small>Sets the target 0.2% past the live price, so it hits within about a minute.</small></span></label>
+    <label>Target price per {asset}<span className="field-suffix"><input required={!demo} disabled={demo} inputMode="decimal" type="number" min="0" step="any" placeholder="0.00"
+      value={demo ? validPrice ? String(numericThreshold) : "" : threshold}
+      aria-invalid={Boolean(!demo && threshold && !validPrice)} aria-describedby={!demo && threshold && !validPrice ? "target-price-error" : undefined}
       onChange={event => setThreshold(event.target.value)} /><span>{unit}</span></span>
-      {threshold && !validPrice && <small className="field-error" id="target-price-error">Enter a price above zero and at most one trillion.</small>}</label>
+      {!demo && threshold && !validPrice && <small className="field-error" id="target-price-error">Enter a price above zero and at most one trillion.</small>}</label>
     <small>{live && rate ? `Current reference price ${money(live, unit)}${validPrice ? ` · target ≈ ${money(numericThreshold / rate, "USD")}` : ""}` : "Reference price unavailable"}</small>
-    {check ? <small className="reality-check">{check.daysMet === 0 ? `Not reached on any of the last ${check.days} days.` :
+    {demo ? <small>The server sets the final price from the live feed when you create the target. The swap is real, so keep the amount small.</small> :
+      check ? <small className="reality-check">{check.daysMet === 0 ? `Not reached on any of the last ${check.days} days.` :
         `Reached on ${check.daysMet} of the last ${check.days} days${check.lastMetAt ? `, most recently ${new Date(check.lastMetAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}.`}
         {" "}Based on CoinGecko history in {unit}.</small> :
       historyFailed && validPrice ? <small>Price history is unavailable, so the 90-day check is skipped.</small> : null}

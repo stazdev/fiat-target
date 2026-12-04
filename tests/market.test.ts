@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { amountUnits, freshPrice, meetsTarget, movement, nextObservation, realityCheck, type Market } from "../lib/market";
+import { amountUnits, demoThreshold, freshPrice, meetsTarget, movement, nextObservation, realityCheck, type Market } from "../lib/market";
+
+test("demo thresholds sit just past the live price on the side that already meets them", () => {
+  assert.equal(demoThreshold("sell", 150), 149.7);
+  assert.equal(demoThreshold("buy", 150), 150.3);
+  assert.equal(meetsTarget("sell", 150, demoThreshold("sell", 150)), true);
+  assert.equal(meetsTarget("buy", 150, demoThreshold("buy", 150)), true);
+  assert.equal(demoThreshold("sell", 0.0000123456789), 0.0000123210);
+});
 
 test("reality check counts days, not hourly points", () => {
   const day = 86_400_000;

@@ -99,14 +99,14 @@ async function deliverAlerts() {
   const bot = process.env.TELEGRAM_BOT_TOKEN;
   const app = process.env.NEXT_PUBLIC_APP_URL;
   if (!bot || !app) return;
-  const { rows } = await pool.query<Pick<TargetRow, "id" | "direction" | "token" | "currency" | "threshold" | "hit_price"> &
+  const { rows } = await pool.query<Pick<TargetRow, "id" | "direction" | "token" | "currency" | "threshold" | "hit_price" | "demo"> &
     { job_id: string; telegram_chat_id: string; attempts: number }>(`WITH batch AS (
       SELECT j.id FROM alert_jobs j JOIN targets t ON t.id = j.target_id JOIN users u ON u.wallet_address = t.wallet_address
       WHERE j.state = 'pending' AND j.next_attempt_at <= now() AND t.status = 'hit' AND u.telegram_chat_id IS NOT NULL
       ORDER BY j.id LIMIT 10 FOR UPDATE OF j SKIP LOCKED
     ), claimed AS (
       UPDATE alert_jobs j SET state = 'sending', attempts = j.attempts + 1 FROM batch WHERE j.id = batch.id RETURNING j.*
-    ) SELECT c.id AS job_id, c.attempts, t.id, t.direction, t.token, t.currency, t.threshold, t.hit_price, u.telegram_chat_id
+    ) SELECT c.id AS job_id, c.attempts, t.id, t.direction, t.token, t.currency, t.threshold, t.hit_price, t.demo, u.telegram_chat_id
       FROM claimed c JOIN targets t ON t.id = c.target_id JOIN users u ON u.wallet_address = t.wallet_address`);
   for (const row of rows) {
     let state = "failed";
@@ -114,7 +114,7 @@ async function deliverAlerts() {
       const response = await fetch(`https://api.telegram.org/bot${bot}/sendMessage`, {
         method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(6000),
         body: JSON.stringify({ chat_id: row.telegram_chat_id,
-          text: `${row.token} reached ${money(Number(row.hit_price), row.currency)}. Your ${row.direction} target was ${money(Number(row.threshold), row.currency)}. Data by CoinGecko API.`,
+          text: `${row.demo ? "Demo target: " : ""}${row.token} reached ${money(Number(row.hit_price), row.currency)}. Your ${row.direction} target was ${money(Number(row.threshold), row.currency)}. Data by CoinGecko API.`,
           reply_markup: { inline_keyboard: [[{ text: "Review swap", url: new URL(`/execute/${row.id}`, app).href }]] } }),
       });
       if (response.ok && (await response.json()).ok) state = "sent";

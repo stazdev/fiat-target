@@ -13,8 +13,10 @@ export type Currency = keyof typeof currencies;
 export type Direction = "sell" | "buy";
 export type TargetStatus = "armed" | "hit" | "done" | "cancelled";
 export type TargetInput = { token: Token; currency: Currency; direction: Direction; threshold: number; amount: string };
+/** With demo set, the server replaces the threshold with one just past the live price. */
+export type NewTarget = TargetInput & { demo?: boolean };
 export type Target = TargetInput & {
-  id: string; status: TargetStatus; createdAt: string; baseUsd: number; baseRate: number;
+  id: string; status: TargetStatus; createdAt: string; baseUsd: number; baseRate: number; demo: boolean;
   hitPrice?: number; signature?: string; received?: string;
 };
 export type Price = { usd: number; change: number | null; at: number };
@@ -65,6 +67,14 @@ export function nextObservation(
   if (!sample) return { count: 0, version: previous.version };
   if (sample.version <= previous.version) return previous;
   return { count: meetsTarget(target.direction, sample.fiat, target.threshold) ? previous.count + 1 : 0, version: sample.version };
+}
+
+/** Demo targets sit this far past the live price, on the side that already meets them, so they fire on the next confirmations. */
+export const DEMO_OFFSET = 0.002;
+export const DEMO_AMOUNTS: Record<Token, string> = { SOL: "0.01", JUP: "5", BONK: "100000" };
+
+export function demoThreshold(direction: Direction, fiat: number) {
+  return Number((fiat * (direction === "sell" ? 1 - DEMO_OFFSET : 1 + DEMO_OFFSET)).toPrecision(6));
 }
 
 /** Counts calendar days (UTC) on which any history point met the target. History can be hourly, so points are grouped by day. */
