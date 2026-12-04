@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { amountUnits, freshPrice, meetsTarget, movement, nextObservation, type Market } from "../lib/market";
+import { amountUnits, freshPrice, meetsTarget, movement, nextObservation, realityCheck, type Market } from "../lib/market";
+
+test("reality check counts days, not hourly points", () => {
+  const day = 86_400_000;
+  const hourly = (start: number, values: number[]) => values.map((value, i) => [start + i * 3_600_000, value] as [number, number]);
+  const points = [...hourly(0, [90, 101, 95]), ...hourly(day, [99, 98]), ...hourly(2 * day, [100, 120])];
+  const sell = realityCheck(points, "sell", 100);
+  assert.equal(sell.days, 3);
+  assert.equal(sell.daysMet, 2);
+  assert.equal(sell.lastMetAt, 2 * day + 3_600_000);
+  assert.deepEqual(realityCheck(points, "buy", 80), { daysMet: 0, days: 3, lastMetAt: undefined });
+});
 
 const initial = { count: 0, version: 0 };
 

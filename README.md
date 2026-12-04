@@ -58,7 +58,7 @@ Open **Connect Telegram** in the app and press **Start** in the bot chat.
 
 The worker subscribes to [CGSimplePrice](https://docs.coingecko.com/websocket/cgsimpleprice) for SOL, JUP, and BONK. It batches USD prices through [Simple Price](https://docs.coingecko.com/reference/simple-price) when the stream is unavailable and derives USD-to-fiat reference rates from [Exchange Rates](https://docs.coingecko.com/reference/exchange-rates). The same USD price and exchange-rate calculation powers alerts and the dashboard. Targets require two fresh observations on the qualifying side. A stale price or rate resets the confirmation streak.
 
-[Market Chart](https://docs.coingecko.com/reference/coins-id-market-chart) powers price history and the historical check in target creation. **Why did it move?** shows the token's USD move, the exchange-rate move, and the combined change since creation. CoinGecko values are market references and can differ from an executable swap quote.
+[Market Chart](https://docs.coingecko.com/reference/coins-id-market-chart) powers price history and the reality check in target creation. It fetches 90 days of history in the chosen currency and reports how many of those days the target price was reached, for example "Reached on 14 of the last 90 days." **Why did it move?** shows the token's USD move, the exchange-rate move, and the combined change since creation. CoinGecko values are market references and can differ from an executable swap quote.
 
 ## How Solana is used
 

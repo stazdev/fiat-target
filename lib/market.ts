@@ -67,6 +67,22 @@ export function nextObservation(
   return { count: meetsTarget(target.direction, sample.fiat, target.threshold) ? previous.count + 1 : 0, version: sample.version };
 }
 
+/** Counts calendar days (UTC) on which any history point met the target. History can be hourly, so points are grouped by day. */
+export function realityCheck(points: [number, number][], direction: Direction, threshold: number) {
+  const days = new Set<string>();
+  const met = new Set<string>();
+  let lastMetAt: number | undefined;
+  for (const [at, value] of points) {
+    const day = new Date(at).toISOString().slice(0, 10);
+    days.add(day);
+    if (meetsTarget(direction, value, threshold)) {
+      met.add(day);
+      lastMetAt = Math.max(lastMetAt ?? 0, at);
+    }
+  }
+  return { daysMet: met.size, days: days.size, lastMetAt };
+}
+
 export function movement(tokenUsd: number, rate: number, baseUsd: number, baseRate: number) {
   return { crypto: (tokenUsd / baseUsd - 1) * 100, fx: (rate / baseRate - 1) * 100, total: (tokenUsd * rate / (baseUsd * baseRate) - 1) * 100 };
 }

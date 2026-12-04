@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Activity, ArrowDownLeft, ArrowUpRight, Bell, Check, CircleHelp, Crosshair, LayoutGrid, Plus, Radio, Send, Settings, Wallet, Waves } from "lucide-react";
 import gsap from "gsap";
 import { getWallets } from "@wallet-standard/app";
-import { amountUnits, CURRENCY_LIST, currencies, freshPrice, meetsTarget, money, TOKEN_LIST, tokens,
+import { amountUnits, CURRENCY_LIST, currencies, freshPrice, money, realityCheck, TOKEN_LIST, tokens,
   type Currency, type Market, type Quote, type Target, type TargetInput, type Token } from "../lib/market";
 import { Chart } from "./chart";
 import { Dropdown } from "./dropdown";
@@ -485,19 +485,23 @@ function CreateTarget({ currency, token, market, busy, create }: { currency: Cur
   const [threshold, setThreshold] = useState("");
   const [amount, setAmount] = useState("");
   const [historical, setHistorical] = useState<[number, number][]>([]);
+  const [historyFailed, setHistoryFailed] = useState(false);
   const price = market.prices[asset]?.usd;
   const rate = market.rates[unit];
+  const live = price && rate ? price * rate : undefined;
   const numericThreshold = Number(threshold);
   const decimals = direction === "sell" ? tokens[asset].decimals : 6;
   const validPrice = Number.isFinite(numericThreshold) && numericThreshold > 0 && numericThreshold <= 1e12;
   const validAmount = Boolean(amountUnits(amount, decimals));
   const valid = validPrice && validAmount;
-  const reached = historical.filter(([, value]) => meetsTarget(direction, value, numericThreshold)).length;
+  const check = validPrice && historical.length ? realityCheck(historical, direction, numericThreshold) : undefined;
 
   useEffect(() => {
     let current = true;
+    setHistoryFailed(false);
     void api<[number, number][]>(`history?token=${asset}&currency=${unit}&days=90`)
-      .then(points => { if (current) setHistorical(points); }).catch(() => { if (current) setHistorical([]); });
+      .then(points => { if (current) setHistorical(points); })
+      .catch(() => { if (current) { setHistorical([]); setHistoryFailed(true); } });
     return () => { current = false; };
   }, [asset, unit]);
 
@@ -518,12 +522,16 @@ function CreateTarget({ currency, token, market, busy, create }: { currency: Cur
       <button type="button" aria-pressed={direction === "sell"} onClick={() => setDirection("sell")}><ArrowUpRight size={16} /> Sell above</button>
       <button type="button" aria-pressed={direction === "buy"} onClick={() => setDirection("buy")}><ArrowDownLeft size={16} /> Buy below</button>
     </div>
-    <label>Target price per {asset}<span className="field-suffix"><input required inputMode="decimal" type="number" min="0" step="any" placeholder="0.00" value={threshold}
+    <label>Target price per {asset}<span className="field-suffix"><input required inputMode="decimal" type="number" min="0" step="any" placeholder="0.00"
+      value={threshold}
       aria-invalid={Boolean(threshold && !validPrice)} aria-describedby={threshold && !validPrice ? "target-price-error" : undefined}
       onChange={event => setThreshold(event.target.value)} /><span>{unit}</span></span>
       {threshold && !validPrice && <small className="field-error" id="target-price-error">Enter a price above zero and at most one trillion.</small>}</label>
-    <small>{price && rate ? `Current reference price ${money(price * rate, unit)}${numericThreshold > 0 ? ` · target ≈ ${money(numericThreshold / rate, "USD")}` : ""}` : "Reference price unavailable"}</small>
-    {historical.length > 0 && numericThreshold > 0 && <small>Met on {reached} of the last {historical.length} daily observations.</small>}
+    <small>{live && rate ? `Current reference price ${money(live, unit)}${validPrice ? ` · target ≈ ${money(numericThreshold / rate, "USD")}` : ""}` : "Reference price unavailable"}</small>
+    {check ? <small className="reality-check">{check.daysMet === 0 ? `Not reached on any of the last ${check.days} days.` :
+        `Reached on ${check.daysMet} of the last ${check.days} days${check.lastMetAt ? `, most recently ${new Date(check.lastMetAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}.`}
+        {" "}Based on CoinGecko history in {unit}.</small> :
+      historyFailed && validPrice ? <small>Price history is unavailable, so the 90-day check is skipped.</small> : null}
     <label>{direction === "sell" ? "Amount to sell" : "Amount to spend"}<span className="field-suffix"><input required inputMode="decimal" placeholder="0.00" value={amount}
       aria-invalid={Boolean(amount && !validAmount)} aria-describedby={amount && !validAmount ? "target-amount-error" : undefined}
       onChange={event => setAmount(event.target.value)} /><span>{direction === "sell" ? asset : "USDC"}</span></span>
