@@ -2,6 +2,8 @@
 
 Set buy and sell alerts for Solana tokens in the currency you think in. Review a fresh Jupiter swap after a target hits and sign it with your wallet.
 
+**Live app:** https://fiat-target-production.up.railway.app/
+
 ## Run locally
 
 Use Node.js 22 or later. Copy `.env.example` to `.env.local` if it does not already exist, then add your CoinGecko Pro key as `COINGECKO_API_KEY`.
@@ -60,7 +62,7 @@ Connect a wallet and Telegram, choose **New target**, and turn on **Demo mode**.
 
 ### Wallet note
 
-Solflare currently blocks swaps on the hosted app with a "Scam site detected" warning. The domain is not on Solflare's public blocklists, and a review has been requested. Use Phantom or Backpack to test swaps. Wallet sign-in, targets, and Telegram alerts work in any wallet. Every swap is a standard Jupiter transaction that needs only your signature, and the app never holds funds or keys.
+Solflare currently blocks swaps on the hosted app with a "Scam site detected" warning. The domain isn't on Solflare's public blocklists, so this looks like an automated flag on the shared Railway domain. Use Phantom or Backpack to test swaps. Phantom swaps are tested on mainnet ([example](https://solscan.io/tx/3WoAxw9xeZP35N4MAC3apEqhJ5Z77cpywENcDFkCAjcZX3KuFv6Ax9vXdzzCQATZXBDDD3a9uqbJiQpk9G2Lqhnf)). Wallet sign-in, targets, and Telegram alerts work in any wallet. Every swap is a standard Jupiter transaction that needs only your signature, and the app never holds funds or keys.
 
 ## How CoinGecko API is used
 
