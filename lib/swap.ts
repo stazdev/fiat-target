@@ -3,6 +3,10 @@ import nacl from "tweetnacl";
 import { db, type TargetRow } from "./db";
 import { amountUnits, tokens, USDC, type Quote } from "./market";
 import { digest, HttpError, loadMarket } from "./server";
+import { isSameSwap } from "./swap-check";
+
+/** Jupiter aggregator transactions stay valid for roughly 60–90 seconds; Jupiter rejects anything later. */
+const QUOTE_SECONDS = 90;
 
 async function jupiter<T>(path: string, body?: Record<string, string>): Promise<T> {
   const headers: Record<string, string> = {};
@@ -36,8 +40,9 @@ export async function quoteSwap(target: TargetRow): Promise<Quote> {
     throw new HttpError(422, "No signable quote. Check the input balance and SOL for fees.");
   }
   const tx = VersionedTransaction.deserialize(Buffer.from(order.transaction, "base64"));
-  await db().query("INSERT INTO swap_orders (request_id, target_id, message_hash, expected_out, expires_at) VALUES ($1, $2, $3, $4, now() + interval '45 seconds')",
-    [order.requestId, target.id, digest(tx.message.serialize()), order.outAmount]);
+  await db().query(`INSERT INTO swap_orders (request_id, target_id, message_hash, expected_out, expires_at, transaction)
+    VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5), $6)`,
+    [order.requestId, target.id, digest(tx.message.serialize()), order.outAmount, QUOTE_SECONDS, order.transaction]);
   const rate = market?.rates[target.currency];
   const usdc = Number(sell ? order.outAmount : order.inAmount) / 1e6;
   const units = Number(sell ? order.inAmount : order.outAmount) / 10 ** token.decimals;
@@ -64,9 +69,24 @@ export async function executeSwap(target: TargetRow, requestId: string, signed: 
     if (!current || current.status !== "hit") throw new HttpError(409, "This target has already changed. Refresh before signing.");
     const pending = await client.query("SELECT 1 FROM swap_orders WHERE target_id = $1 AND submitted LIMIT 1", [target.id]);
     if (pending.rowCount) throw new HttpError(409, "A swap is awaiting confirmation. Check your wallet activity.");
-    const claim = await client.query(`UPDATE swap_orders SET submitted = true WHERE request_id = $1 AND target_id = $2
-      AND message_hash = $3 AND expires_at > now() AND NOT submitted RETURNING expected_out`, [requestId, target.id, digest(message)]);
-    if (!claim.rowCount) throw new HttpError(409, "This quote expired or does not match. Request a fresh quote.");
+    const order = await client.query<{ message_hash: string; transaction: string | null; expired: boolean; submitted: boolean }>(
+      "SELECT message_hash, transaction, expires_at <= now() AS expired, submitted FROM swap_orders WHERE request_id = $1 AND target_id = $2 FOR UPDATE",
+      [requestId, target.id]);
+    const quoted = order.rows[0];
+    const exact = quoted?.message_hash === digest(message);
+    const matches = quoted && (exact || (quoted.transaction !== null &&
+      isSameSwap(VersionedTransaction.deserialize(Buffer.from(quoted.transaction, "base64")), tx)));
+    if (!quoted || quoted.submitted) throw new HttpError(409, "This quote was already used or replaced. Request a fresh quote.");
+    if (quoted.expired) {
+      console.warn("Swap rejected: quote expired before the wallet returned a signature.");
+      throw new HttpError(409, "This quote expired while waiting for your wallet. Request a fresh quote and approve it within a minute.");
+    }
+    if (!matches) {
+      console.warn("Swap rejected: the signed transaction is not the quoted swap.");
+      throw new HttpError(409, "Your wallet returned a different transaction from the quoted swap. Request a fresh quote.");
+    }
+    if (!exact) console.info("Swap accepted: the wallet added instructions but the quoted swap is unchanged.");
+    await client.query("UPDATE swap_orders SET submitted = true WHERE request_id = $1", [requestId]);
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");
@@ -74,13 +94,14 @@ export async function executeSwap(target: TargetRow, requestId: string, signed: 
   } finally {
     client.release();
   }
-  let result: { status: string; signature?: string; outputAmountResult?: string; totalOutputAmount?: string };
+  let result: { status: string; code?: number; error?: string; signature?: string; outputAmountResult?: string; totalOutputAmount?: string };
   try {
     result = await jupiter("execute", { requestId, signedTransaction: signed });
   } catch {
     throw new HttpError(502, "The swap status is unknown. Check your wallet activity before placing another swap.");
   }
   if (result.status !== "Success" || !result.signature) {
+    console.warn("Jupiter execute did not succeed:", result.status, result.code ?? "", result.error ?? "");
     if (result.status === "Failed" && !result.signature) await db().query("DELETE FROM swap_orders WHERE request_id = $1", [requestId]);
     throw new HttpError(422, "Jupiter did not confirm the swap. Check your wallet activity.");
   }

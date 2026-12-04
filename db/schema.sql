@@ -66,6 +66,8 @@ CREATE TABLE IF NOT EXISTS swap_orders (
   submitted boolean NOT NULL DEFAULT false
 );
 
+ALTER TABLE swap_orders ADD COLUMN IF NOT EXISTS transaction text;
+
 CREATE TABLE IF NOT EXISTS market_snapshot (
   id integer PRIMARY KEY CHECK (id = 1),
   data jsonb NOT NULL

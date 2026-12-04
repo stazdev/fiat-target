@@ -19,6 +19,7 @@ type TelegramLink = { url: string; expiresAt: string };
 const nav = [{ label: "Overview", icon: LayoutGrid }, { label: "Targets", icon: Crosshair }, { label: "Activity", icon: Activity }, { label: "Settings", icon: Settings }] as const;
 const inactive: Session = { wallet: null, telegram: false, ready: false };
 const filters: Filter[] = ["All targets", "Watching", "Hit"];
+const QUOTE_REFRESH_MS = 30_000;
 const currencyKey = "fiat-targets:currency:v1";
 const waitingMarket: Market = { prices: {}, rates: {}, ratesAt: 0 };
 const currencyOptions = CURRENCY_LIST.map(value => ({ value, label: currencies[value], detail: value }));
@@ -91,6 +92,7 @@ export function Dashboard({ executeId }: { executeId?: string }) {
   const [error, setError] = useState<Issue | null>(null);
   const [busy, setBusy] = useState(false);
   const [quote, setQuote] = useState<Quote | null>(null);
+  const quotedAt = useRef(0);
   const [receipt, setReceipt] = useState<{ signature: string | null; received: string } | null>(null);
   const [wallets, setWallets] = useState<ReturnType<typeof availableWallets>>([]);
   const [telegramLink, setTelegramLink] = useState<TelegramLink | null>(null);
@@ -265,20 +267,29 @@ export function Dashboard({ executeId }: { executeId?: string }) {
     setReceipt(null);
     setQuote(null);
     open("swap", target.id);
-    if (target.status === "hit") await run(async () => setQuote(await api<Quote>(`targets/${target.id}/quote`, {})), "Couldn’t get a swap quote");
+    if (target.status === "hit") await run(async () => { await fetchQuote(target); }, "Couldn’t get a swap quote");
+  }
+
+  async function fetchQuote(target: Target) {
+    const fresh = await api<Quote>(`targets/${target.id}/quote`, {});
+    quotedAt.current = Date.now();
+    setQuote(fresh);
+    return fresh;
   }
 
   async function swap(target: Target) {
     await run(async () => {
       if (!quote) return;
+      // Quotes are only valid for about a minute, so re-quote if this one has been on screen a while.
+      const current = Date.now() - quotedAt.current > QUOTE_REFRESH_MS ? await fetchQuote(target) : quote;
       let selected: { wallet: (typeof wallets)[number]; account: Awaited<ReturnType<typeof connectWallet>> } | undefined;
       for (const wallet of availableWallets()) {
         const account = wallet.accounts.find(account => account.address === walletId);
         if (account) { selected = { wallet, account }; break; }
       }
       if (!selected) throw new Error("Open the wallet you signed in with, reconnect, then request a fresh quote.");
-      const signedTransaction = await signTransaction(selected.wallet, selected.account, quote.transaction);
-      const result = await api<{ signature: string; received: string }>(`targets/${target.id}/execute`, { requestId: quote.requestId, signedTransaction });
+      const signedTransaction = await signTransaction(selected.wallet, selected.account, current.transaction);
+      const result = await api<{ signature: string; received: string }>(`targets/${target.id}/execute`, { requestId: current.requestId, signedTransaction });
       setReceipt(result);
       setTargets(previous => previous.map(t => t.id === target.id ? { ...t, status: "done", ...result } : t));
     }, "Swap couldn’t be confirmed");
