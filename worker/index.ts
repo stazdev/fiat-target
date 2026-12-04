@@ -7,6 +7,7 @@ import { freshPrice, money, nextObservation, TOKEN_LIST, tokens, type Market, ty
 const key = process.env.COINGECKO_API_KEY;
 if (!key) throw new Error("Set COINGECKO_API_KEY before starting the worker.");
 const pool = db();
+const ALERT_MAX_AGE_MINUTES = 30;
 const market: Market = { prices: {}, rates: {}, ratesAt: 0 };
 const channel = JSON.stringify({ channel: "CGSimplePrice" });
 const stream = new URL("wss://stream.coingecko.com/v1");
@@ -99,6 +100,10 @@ async function deliverAlerts() {
   const bot = process.env.TELEGRAM_BOT_TOKEN;
   const app = process.env.NEXT_PUBLIC_APP_URL;
   if (!bot || !app) return;
+  // An alert that could not go out promptly (usually because Telegram was not linked yet) is no longer news.
+  // Expire it so linking Telegram later does not deliver an old "target reached" message.
+  await pool.query(`UPDATE alert_jobs SET state = 'failed'
+    WHERE state = 'pending' AND created_at < now() - make_interval(mins => $1)`, [ALERT_MAX_AGE_MINUTES]);
   const { rows } = await pool.query<Pick<TargetRow, "id" | "direction" | "token" | "currency" | "threshold" | "hit_price" | "demo"> &
     { job_id: string; telegram_chat_id: string; attempts: number }>(`WITH batch AS (
       SELECT j.id FROM alert_jobs j JOIN targets t ON t.id = j.target_id JOIN users u ON u.wallet_address = t.wallet_address
